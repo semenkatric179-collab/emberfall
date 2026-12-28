@@ -53,3 +53,23 @@ const tickClock = new T.Clock();
 })();
 const strike = $('hit').onpointerdown;
 $('hit').onpointerdown = e => { const ready = mode === 'raid' && !stop && hero.busy <= 0; strike(e); if (ready) tell({ t: 'hit' }); };
+
+// предупреждение, если сервер не присылает мир: показывает адрес, с которого открыта игра
+const warn = document.createElement('div'); warn.className = 'p';
+warn.style.cssText = 'left:12px;right:12px;top:200px;text-align:center;font-size:13px;display:none;pointer-events:none';
+document.body.append(warn);
+let heard = 0, since = 0, code = '';
+const watch = () => {
+  sock.addEventListener('message', () => { heard = Date.now(); });
+  sock.addEventListener('close', e => { code = e.code; });
+};
+let seen = null;
+setInterval(() => {
+  if (sock !== seen) { seen = sock; watch(); }
+  const now = Date.now();
+  if (mode !== 'raid') { since = 0; warn.style.display = 'none'; return; }
+  since ||= now;
+  const lost = now - Math.max(heard, since) > 3000;
+  warn.style.display = lost ? '' : 'none';
+  if (lost) warn.textContent = 'Нет связи с сервером. Адрес: ' + location.host + (code ? '. Код: ' + code : '');
+}, 250);
