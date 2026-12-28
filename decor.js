@@ -9,13 +9,13 @@ function ribbon(at, width, color, y) {
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(v, 3)); g.setIndex(idx); g.computeVertexNormals();
   const m = new T.Mesh(g, paint(color, { side: T.DoubleSide, flatShading: false })); m.receiveShadow = true; W.add(m);
 }
-for (const at of [t => [Math.sin((HOME.z - t * 124) / 6), HOME.z - t * 124], t => [t * 100 - 50, 8 + Math.sin((t * 100 - 50) / 7)]]) { ribbon(at, 2.1, '#8a7047', .03); ribbon(at, 1.5, '#c2a06a', .05); }
+for (const at of [t => [Math.sin((HOME.z - t * 248) / 6), HOME.z - t * 248], t => [t * 200 - 100, 8 + Math.sin((t * 200 - 100) / 7)]]) { ribbon(at, 2.1, '#8a7047', .03); ribbon(at, 1.5, '#c2a06a', .05); }
 function scatter(geo, material, n, fn) {
-  const m = new T.InstancedMesh(geo, material, n), d = new T.Object3D(), c = new T.Color(); let k = 0;
-  while (k < n) { const x = rnd() * 156 - 78, z = rnd() * 156 - 78; if (Math.abs(x) < 3 || Math.abs(z - 8) < 3) continue; const color = fn(d, x, z, biome(x, z)); d.updateMatrix(); m.setMatrixAt(k, d.matrix); if (color) m.setColorAt(k, c.set(color).multiplyScalar(.85 + rnd() * .3)); k++; }
-  m.receiveShadow = true; m.frustumCulled = false; W.add(m);
+  const cells = new Map(), d = new T.Object3D(), c = new T.Color(); let k = 0;
+  while (k < n * 4) { const x = rnd() * 312 - 156, z = rnd() * 312 - 156; if (Math.abs(x) < 3 || Math.abs(z - 8) < 3) continue; const color = fn(d, x, z, biome(x, z)); d.updateMatrix(); const key = Math.floor(x / 40) + ',' + Math.floor(z / 40); if (!cells.has(key)) cells.set(key, []); cells.get(key).push([d.matrix.clone(), color && c.set(color).multiplyScalar(.85 + rnd() * .3).clone()]); k++; }
+  cells.forEach((list, key) => { const m = new T.InstancedMesh(geo, material, list.length); list.forEach(([mx, col], i) => { m.setMatrixAt(i, mx); if (col) m.setColorAt(i, col); }); m.frustumCulled = false; chunk(m, ...key.split(',').map(Number)); });
 }
-scatter(new T.ConeGeometry(.09, .6, 3), paint('#fff'), 7000, (d, x, z, b) => { const s = .5 + rnd(); d.position.set(x, .25 * s, z); d.scale.set(1, s, 1); d.rotation.set(rnd() * .5 - .25, 0, rnd() * .5 - .25); return ['#8cc653', '#4a7a47', '#8b8f45', '#8d7fa3'][b]; });
+scatter(new T.ConeGeometry(.09, .6, 3), paint('#fff'), 2500, (d, x, z, b) => { const s = .5 + rnd(); d.position.set(x, .25 * s, z); d.scale.set(1, s, 1); d.rotation.set(rnd() * .5 - .25, 0, rnd() * .5 - .25); return ['#8cc653', '#4a7a47', '#8b8f45', '#8d7fa3'][b]; });
 scatter(new T.IcosahedronGeometry(.6, 1), paint('#fff'), 500, (d, x, z, b) => { const s = .5 + rnd() * .8; d.position.set(x, .2 * s, z); d.scale.set(s, s * .7, s); return ['#63a843', '#33603f', '#6f7c35', '#776a88'][b]; });
 scatter(new T.CylinderGeometry(.35, .45, .5, 8), paint('#80603c'), 90, (d, x, z) => { d.position.set(x, .25, z); });
 const flies = new T.Points(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(Array.from({ length: 1500 }, (_, i) => i % 3 === 1 ? .5 + rnd() * 2.5 : rnd() * 150 - 75), 3)), new T.PointsMaterial({ color: '#f4ff9a', size: .18, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
@@ -37,7 +37,7 @@ function makeChest() {
   o.visible = false; c.open = o; return c;
 }
 // болото, всплески и пещеры
-const CAVES = [[-50, -55], [-18, -66], [20, -52], [52, -62]];
+const CAVES = [[-100, -110], [-36, -132], [40, -104], [104, -124], [-70, -144], [2, -112], [70, -140], [134, -102]];
 const inBog = p => biome(p.x - OX, p.z) === 2 && Math.abs(p.z - 8 - Math.sin((p.x - OX) / 7)) > 2.2;
 const splashes = [], splashGeo = new T.RingGeometry(.7, 1, 24).rotateX(-Math.PI / 2);
 function splash(x, z, size = 1) {

@@ -32,7 +32,7 @@ let was = false;
 setInterval(() => {
   if (mode !== 'raid') { if (was) { tell({ t: 'out' }); clearNet(); was = false; } return; }
   was = true;
-  if (!stop) { dropped = false; tell({ t: 'pos', x: hero.o.position.x, z: hero.o.position.z, r: hero.o.rotation.y, h: pick, a: hero.cur.getClip().name }); loose.forEach((d, id) => { if (d.position.distanceTo(hero.o.position) < 2) tell({ t: 'take', id }); }); }
+  if (!stop) { dropped = false; tell({ t: 'pos', x: hero.o.position.x, z: hero.o.position.z, r: hero.o.rotation.y, h: pick, b: (save.w || 0) + (save.ups?.dmg || 0), a: hero.cur.getClip().name }); loose.forEach((d, id) => { if (d.position.distanceTo(hero.o.position) < 2) tell({ t: 'take', id }); }); }
   else if (hp <= 0 && !dropped) { dropped = true; if (bag > 0) tell({ t: 'drop', loot: bag }); tell({ t: 'out' }); }
 }, 100);
 let wade = 0;
@@ -41,7 +41,7 @@ const tickClock = new T.Clock();
   requestAnimationFrame(frame); const dt = Math.min(tickClock.getDelta(), .05);
   flies.position.y = Math.sin(tickClock.elapsedTime * 1.3) * .3; flies.position.x = Math.sin(tickClock.elapsedTime * .4);
   if (mode === 'raid') foes.forEach(f => {
-    const s = f.net; if (!s) return; const p = f.o.position; p.x += (s.x - p.x) * .2; p.z += (s.z - p.z) * .2; f.o.rotation.y = s.r; f.o.visible = !s.hide && p.distanceTo(hero.o.position) < 34; f.mix.update(dt);
+    const s = f.net; if (!s) return; const p = f.o.position; p.x += (s.x - p.x) * .2; p.z += (s.z - p.z) * .2; f.o.rotation.y = s.r; f.o.visible = !s.hide && p.distanceTo(hero.o.position) < 34; if (f.o.visible) f.mix.update(dt);
     f.mark.visible = f.o.visible && s.wind > 0; f.mark.position.set(p.x, .1, p.z); f.mark.scale.setScalar((1.3 + .5 * f.stats.scale) * (1 - Math.max(0, s.wind) / .8 * .7));
   });
   splashTick(dt);

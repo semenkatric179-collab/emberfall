@@ -1,8 +1,8 @@
 const $ = id => document.getElementById(id), T = THREE, tg = window.Telegram?.WebApp;
 T.ColorManagement.legacyMode = false;
 tg?.ready(); tg?.expand(); tg?.disableVerticalSwipes?.();
-const R = new T.WebGLRenderer({ antialias: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.outputEncoding = T.sRGBEncoding;
-R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; document.body.prepend(R.domElement);
+const R = new T.WebGLRenderer({ antialias: false }); R.setPixelRatio(Math.min(devicePixelRatio, 1.25)); R.outputEncoding = T.sRGBEncoding;
+R.shadowMap.enabled = false; R.shadowMap.type = T.PCFShadowMap; document.body.prepend(R.domElement);
 const scene = new T.Scene(); scene.background = new T.Color('#9fd0d8'); scene.fog = new T.Fog('#9fd0d8', 34, 60);
 const cam = new T.PerspectiveCamera(42, 1, .1, 100);
 const fit = () => { R.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', fit); fit();
@@ -95,7 +95,7 @@ function picker(i) {
 function camp(panel) {
   if (mode !== 'camp') { show('camp'); choose(pick); }
   const info = { profile: `<h2>${H.name}</h2>Вылазок: ${save.raids}<br>Вернулся с добычей: ${save.won}<br>Добыча в лагере: ◆ ${save.bank}`, bag: `<h2>Инвентарь</h2>Осколки ◆ ${save.bank}`, soon: '<h2>Скоро</h2>Это появится в следующих обновлениях.' };
-  ui(`<div class="card top"><b>Лагерь</b> · ◆ ${save.bank}</div>${panel ? `<div class="card mid">${info[panel]}<br><button data-a="close">Закрыть</button></div>` : ''}<div class="bottom"><button class="big" data-a="raid">В вылазку</button><div class="row">${[['soon', 'Кузница'], ['bag', 'Инвентарь'], ['profile', 'Профиль'], ['soon', 'Рейтинг'], ['heroes', 'Герой']].map(([a, t]) => `<button data-a="${a}">${t}</button>`).join('')}</div></div>`);
+  ui(`<div class="card top"><b>Лагерь</b> · ◆ ${save.bank}</div>${panel ? `<div class="card mid">${info[panel]}<br><button data-a="close">Закрыть</button></div>` : ''}<div class="bottom"><button class="big" data-a="raid">В вылазку</button><div class="row">${[['forge', 'Кузница'], ['bag', 'Инвентарь'], ['profile', 'Профиль'], ['top', 'Рейтинг'], ['heroes', 'Герой']].map(([a, t]) => `<button data-a="${a}">${t}</button>`).join('')}</div></div>`);
 }
 function raid() {} // в world.js
 $('ui').onclick = e => {

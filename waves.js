@@ -5,4 +5,4 @@ const FOES = {
   bogger: { hp: 7, dmg: 18, speed: 2.2, scale: 1.25, loot: 60, tint: '#a8b83c', stagger: true },
   golem: { hp: 12, dmg: 28, speed: 1.9, scale: 1.6, loot: 120, tint: '#c58cff', stagger: false }
 };
-const MAX_FOES = 16;
+const MAX_FOES = 32;
