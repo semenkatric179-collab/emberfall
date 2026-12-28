@@ -48,7 +48,7 @@ const CAMP = new T.Vector3(0, 0, 44);
 let hero, H, heroes = [], foes = [], chest, gate, mode = 'load', pick = 0, bag = 0, hp = 100, stop = 0, wave = 0, rest = 0, run = 0, armed = false, born = 0, move = { x: 0, y: 0 }, start = null;
 let save = { hero: null, bank: 0, raids: 0, won: 0, best: 0 };
 try { save = { ...save, ...JSON.parse(localStorage.emberfall || '{}') }; } catch {}
-const store = () => { try { localStorage.emberfall = JSON.stringify(save); } catch {} };
+const store = () => { try { localStorage.emberfall = JSON.stringify(save); } catch {} window.onSave?.(); };
 const say = s => { $('msg').textContent = s; $('msg').style.display = s ? '' : 'none'; };
 function hud() { $('bag').textContent = '◆ ' + bag; $('hp').lastChild.style.width = Math.max(0, hp / H.hp * 100) + '%'; }
 const face = (a, to) => { a.o.rotation.y = Math.atan2(to.x - a.o.position.x, to.z - a.o.position.z); };

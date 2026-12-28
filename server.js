@@ -1,9 +1,34 @@
 // раздаёт игру и держит общую комнату
 const http = require('http'), fs = require('fs'), path = require('path'), { WebSocketServer } = require('ws');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.gltf': 'model/gltf+json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.bin': 'application/octet-stream' };
+const crypto = require('crypto');
+const DB = path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH || __dirname, 'saves.json');
+let saves = {}; if (fs.existsSync(DB)) saves = JSON.parse(fs.readFileSync(DB, 'utf8'));
+// проверяем подпись Telegram, чтобы нельзя было назваться чужим аккаунтом
+function userId(data) {
+  const q = new URLSearchParams(data), hash = q.get('hash'); q.delete('hash');
+  if (!process.env.BOT_TOKEN || !hash) return null;
+  const key = crypto.createHmac('sha256', 'WebAppData').update(process.env.BOT_TOKEN).digest();
+  const sign = crypto.createHmac('sha256', key).update([...q].map(([k, v]) => k + '=' + v).sort().join('\n')).digest('hex');
+  try { return sign === hash ? JSON.parse(q.get('user')).id : null; } catch { return null; }
+}
+function saveApi(req, res) {
+  const id = userId(req.headers['x-init-data'] || ''); if (!id) { res.writeHead(401); return res.end(); }
+  if (req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(saves[id] || null)); }
+  let body = ''; req.on('data', c => { body += c; if (body.length > 2000) req.destroy(); });
+  req.on('end', () => {
+    try {
+      const s = JSON.parse(body), n = v => Math.max(0, Math.floor(Number(v) || 0));
+      saves[id] = { hero: [0, 1, 2, 3].includes(s.hero) ? s.hero : null, bank: n(s.bank), raids: n(s.raids), won: n(s.won) };
+      fs.writeFileSync(DB + '.tmp', JSON.stringify(saves)); fs.renameSync(DB + '.tmp', DB); res.writeHead(204);
+    } catch (e) { console.error(e.message); res.writeHead(400); }
+    res.end();
+  });
+}
 const server = http.createServer((req, res) => {
+  if (req.url === '/save') return saveApi(req, res);
   let url = req.url.split('?')[0]; if (url === '/') url = '/index.html';
-  if (!/^\/(index\.html|(game|waves|world|net|decor)\.js|(vendor|models)\/[\w.-]+)$/.test(url)) { res.writeHead(404); return res.end(); }
+  if (!/^\/(index\.html|(game|waves|world|net|decor|sync)\.js|(vendor|models)\/[\w.-]+)$/.test(url)) { res.writeHead(404); return res.end(); }
   fs.readFile(path.join(__dirname, url), (err, data) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[path.extname(url)] || 'application/octet-stream' }); res.end(data); });
 });
 // характеристики героев против игроков: Рыцарь, Разбойник, Маг, Варвар
@@ -68,4 +93,4 @@ setInterval(() => {
   const all = [...players.values()].filter(p => p.in);
   for (const p of all) send(p.ws, { t: 'state', players: all.filter(q => q !== p).map(({ id, x, z, r, h, a }) => ({ id, x, z, r, h, a })), drops: [...drops.values()], mobs: mobs.map(f => [f.x, f.z, f.r, f.hp, f.a, f.n, f.wind, f.hide]) });
 }, 100);
-server.listen(process.env.PORT || 3000, () => console.log('Emberfall запущен'));
+server.listen(process.env.PORT || 3000, () => console.log('Emberfall запущен. Сохранения: ' + DB + (process.env.BOT_TOKEN ? '' : ' (нет BOT_TOKEN!)')));
