@@ -1,15 +1,19 @@
 // другие игроки и общий лут
 let sock, dropped = false; const others = new Map(), loose = new Map();
 const tell = m => sock?.readyState === 1 && sock.send(JSON.stringify(m));
-function clearNet() { others.forEach(o => o.a && scene.remove(o.a.o)); others.clear(); loose.forEach(d => scene.remove(d)); loose.clear(); }
+function clearNet() { foes.forEach(f => { f.net = null; f.o.visible = false; if (f.mark) f.mark.visible = false; }); others.forEach(o => o.a && scene.remove(o.a.o)); others.clear(); loose.forEach(d => scene.remove(d)); loose.clear(); }
 function connect() {
   sock = new WebSocket(location.origin.replace(/^http/, 'ws'));
   sock.onclose = () => { clearNet(); setTimeout(connect, 2000); };
   sock.onmessage = e => {
     const m = JSON.parse(e.data); if (mode !== 'raid') return;
     if (m.t === 'got' && !stop) { bag += m.loot; hud(); }
-    if (m.t === 'hurt' && !stop && born <= 0) { hp -= m.d; calm = 0; hud(); if (hp <= 0) { hero.play('Death_A', true); end('Вас убил игрок. Добыча выпала'); } }
+    if (m.t === 'hurt' && !stop && born <= 0) { hp -= m.d; calm = 0; hud(); if (hp <= 0) { hero.play('Death_A', true); end(m.mob ? 'Вас убил монстр. Добыча выпала' : 'Вас убил игрок. Добыча выпала'); } }
     if (m.t !== 'state') return;
+    m.mobs.forEach(([x, z, r, life, a, n, wind], i) => {
+      const f = foes[i], fresh = !f.net || f.net.n !== n; f.net = { x, z, r, n, wind }; f.hp = life;
+      if (fresh) { if (!f.o.visible) f.o.position.set(x, 0, z); f.cur = null; f.mix.stopAllAction(); f.play(a, !/Idle|Running|Walking/.test(a)); }
+    });
     const live = new Set(m.players.map(p => p.id));
     others.forEach((o, id) => { if (!live.has(id)) { if (o.a) scene.remove(o.a.o); others.delete(id); } });
     for (const p of m.players) {
@@ -33,6 +37,11 @@ setInterval(() => {
 const tickClock = new T.Clock();
 (function frame() {
   requestAnimationFrame(frame); const dt = Math.min(tickClock.getDelta(), .05);
+  flies.position.y = Math.sin(tickClock.elapsedTime * 1.3) * .3; flies.position.x = Math.sin(tickClock.elapsedTime * .4);
+  if (mode === 'raid') foes.forEach(f => {
+    const s = f.net; if (!s) return; const p = f.o.position; p.x += (s.x - p.x) * .2; p.z += (s.z - p.z) * .2; f.o.rotation.y = s.r; f.o.visible = p.distanceTo(hero.o.position) < 34; f.mix.update(dt);
+    f.mark.visible = f.o.visible && s.wind > 0; f.mark.position.set(p.x, .1, p.z); f.mark.scale.setScalar((1.3 + .5 * f.stats.scale) * (1 - Math.max(0, s.wind) / .8 * .7));
+  });
   others.forEach(o => { const a = o.a; if (!a) return; a.o.position.x += (o.p.x - a.o.position.x) * .25; a.o.position.z += (o.p.z - a.o.position.z) * .25; a.o.rotation.y = o.p.r; if (a.name !== o.p.a) { a.name = o.p.a; try { a.play(a.name, !/Idle|Running/.test(a.name)); } catch {} } a.mix.update(dt); });
 })();
 const strike = $('hit').onpointerdown;

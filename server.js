@@ -3,12 +3,36 @@ const http = require('http'), fs = require('fs'), path = require('path'), { WebS
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.gltf': 'model/gltf+json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.bin': 'application/octet-stream' };
 const server = http.createServer((req, res) => {
   let url = req.url.split('?')[0]; if (url === '/') url = '/index.html';
-  if (!/^\/(index\.html|(game|waves|world|net)\.js|(vendor|models)\/[\w.-]+)$/.test(url)) { res.writeHead(404); return res.end(); }
+  if (!/^\/(index\.html|(game|waves|world|net|decor)\.js|(vendor|models)\/[\w.-]+)$/.test(url)) { res.writeHead(404); return res.end(); }
   fs.readFile(path.join(__dirname, url), (err, data) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[path.extname(url)] || 'application/octet-stream' }); res.end(data); });
 });
 // характеристики героев против игроков: Рыцарь, Разбойник, Маг, Варвар
 const PVP = [{ dmg: 18, range: 2.8, cd: 550 }, { dmg: 12, range: 2.5, cd: 350 }, { dmg: 16, range: 6.5, cd: 750 }, { dmg: 28, range: 3, cd: 850 }];
 const players = new Map(), drops = new Map(); let ids = 0;
+const FOES = new Function(fs.readFileSync(path.join(__dirname, 'waves.js'), 'utf8') + ';return FOES')();
+function biome(x, z) { const w = Math.sin(z * .13) * 5 + Math.sin(x * .09) * 4; return z + w < -34 ? 3 : z + w > 34 ? 0 : x + w < -12 ? 1 : x + w > 12 ? 2 : 0; }
+function addDrop(x, z, loot) { const id = ++ids; drops.set(id, { id, x, z, loot }); setTimeout(() => drops.delete(id), 120000); }
+const anim = (f, a) => { f.a = a; f.n++; };
+const revive = f => { Object.assign(f, { x: f.hx, z: f.hz, hp: f.s.hp, busy: 1, wind: 0, dead: 0 }); anim(f, 'Idle'); };
+const mobs = Array.from({ length: 16 }, (_, i) => {
+  let x, z; do { x = Math.random() * 140 - 70; z = Math.random() * 140 - 70; } while (biome(x, z) !== i % 4 || Math.hypot(x, z - 62) < 20);
+  const f = { s: Object.values(FOES)[i % 4], hx: x + 500, hz: z, r: 0, n: 0 }; revive(f); return f;
+});
+function mobTick(dt) {
+  for (const f of mobs) {
+    if (f.dead > 0) { f.dead -= dt; if (f.dead <= 0) revive(f); continue; }
+    f.busy -= dt; const reach = 1.3 + .5 * f.s.scale, dist = p => Math.hypot(p.x - f.x, p.z - f.z);
+    const live = [...players.values()].filter(p => p.in && !safe(p)).sort((a, b) => dist(a) - dist(b));
+    if (f.wind > 0) { f.wind -= dt; if (f.wind <= 0) { f.busy = 1; live.filter(p => dist(p) < reach).forEach(p => send(p.ws, { t: 'hurt', d: f.s.dmg, mob: true })); } continue; }
+    if (f.busy > 0) continue;
+    const prey = live[0] && dist(live[0]) < 11 ? live[0] : null, tx = prey ? prey.x : f.hx, tz = prey ? prey.z : f.hz, d = Math.hypot(tx - f.x, tz - f.z);
+    if (d > .01) f.r = Math.atan2(tx - f.x, tz - f.z);
+    if (prey && d < reach - .3) { f.wind = .8; anim(f, 'Unarmed_Melee_Attack_Punch_A'); continue; }
+    const move = d > 1 ? (f.s.speed > 3.5 ? 'Running_A' : 'Walking_D_Skeletons') : 'Idle';
+    if (f.a !== move) anim(f, move);
+    if (d > 1) { f.x += (tx - f.x) / d * f.s.speed * dt; f.z += (tz - f.z) / d * f.s.speed * dt; }
+  }
+}
 const num = Number.isFinite, send = (ws, m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
 const safe = p => Math.hypot(p.x - 500, p.z - 60) < 8;
 new WebSocketServer({ server, maxPayload: 1024 }).on('connection', ws => {
@@ -19,18 +43,25 @@ new WebSocketServer({ server, maxPayload: 1024 }).on('connection', ws => {
     if (m.t === 'pos' && num(m.x) && num(m.z) && num(m.r) && PVP[m.h]) Object.assign(me, { in: true, x: m.x, z: m.z, r: m.r, h: m.h, a: String(m.a).slice(0, 40) });
     else if (m.t === 'out') me.in = false;
     else if (m.t === 'hit' && me.in) {
-      const s = PVP[me.h], now = Date.now(); if (now - me.last < s.cd - 60 || safe(me)) return; me.last = now;
+      const s = PVP[me.h], now = Date.now(); if (now - me.last < s.cd - 60) return; me.last = now;
       const dist = p => Math.hypot(p.x - me.x, p.z - me.z);
-      let near = [...players.values()].filter(p => p !== me && p.in && !safe(p) && dist(p) < s.range).sort((a, b) => dist(a) - dist(b));
-      if (me.h === 2) near = near.slice(0, 1);
+      let near = [...players.values()].filter(p => p !== me && p.in && !safe(me) && !safe(p) && dist(p) < s.range).sort((a, b) => dist(a) - dist(b));
+      let hit = mobs.filter(f => f.hp > 0 && dist(f) < s.range).sort((a, b) => dist(a) - dist(b));
+      if (me.h === 2) { if (near[0] && (!hit[0] || dist(near[0]) < dist(hit[0]))) hit = []; else near = []; near = near.slice(0, 1); hit = hit.slice(0, 1); }
+      for (const f of hit) {
+        f.hp -= me.h < 2 ? 1 : 2;
+        if (f.hp <= 0) { f.hp = 0; f.wind = 0; f.dead = 30; anim(f, 'Death_C_Skeletons'); addDrop(f.x, f.z, f.s.loot); }
+        else if (f.s.stagger) { f.busy = .5; f.wind = 0; anim(f, 'Hit_A'); }
+      }
       near.forEach(p => send(p.ws, { t: 'hurt', d: s.dmg }));
-    } else if (m.t === 'drop' && me.in && num(m.loot) && m.loot > 0) { const id = ++ids; drops.set(id, { id, x: me.x, z: me.z, loot: Math.min(m.loot, 100000) }); setTimeout(() => drops.delete(id), 120000); }
+    } else if (m.t === 'drop' && me.in && num(m.loot) && m.loot > 0) addDrop(me.x, me.z, Math.min(m.loot, 100000));
     else if (m.t === 'take' && me.in) { const d = drops.get(m.id); if (d && Math.hypot(d.x - me.x, d.z - me.z) < 3) { drops.delete(d.id); send(ws, { t: 'got', loot: d.loot }); } }
   });
   ws.on('close', () => players.delete(me.id));
 });
 setInterval(() => {
+  mobTick(.1);
   const all = [...players.values()].filter(p => p.in);
-  for (const p of all) send(p.ws, { t: 'state', players: all.filter(q => q !== p).map(({ id, x, z, r, h, a }) => ({ id, x, z, r, h, a })), drops: [...drops.values()] });
+  for (const p of all) send(p.ws, { t: 'state', players: all.filter(q => q !== p).map(({ id, x, z, r, h, a }) => ({ id, x, z, r, h, a })), drops: [...drops.values()], mobs: mobs.map(f => [f.x, f.z, f.r, f.hp, f.a, f.n, f.wind]) });
 }, 100);
 server.listen(process.env.PORT || 3000, () => console.log('Emberfall запущен'));

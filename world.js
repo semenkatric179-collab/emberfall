@@ -40,8 +40,6 @@ const air = i => { scene.background.lerp(new T.Color(BIOMES[i][2]), .04); scene.
     else if (rnd() < .25) for (let k = -1; k < 2; k++) add('crystal', gem, crystal, x + k * .4, .7, z, .25, 1.1 - Math.abs(k) * .4, .25, 0, -k * .4);
   }
   for (let i = -82; i <= 82; i += 4) for (const [x, z] of [[i, -82], [i, 82], [-82, i], [82, i]]) add('wall', rock, stone, x, 1, z, 3.5, 3 + rnd() * 4, 3.5);
-  for (let z = HOME.z; z > -62; z -= 2) add('path', pool, mat('#bd9c66'), Math.sin(z / 6), .04, z, 1.8);
-  for (let x = -50; x <= 50; x += 2) add('path', pool, null, x, .05, 8 + Math.sin(x / 7), 1.6);
   for (const k in parts) { const q = parts[k], m = new T.InstancedMesh(q.geo, q.m, q.list.length); q.list.forEach((v, i) => m.setMatrixAt(i, v)); m.castShadow = !['water', 'path', 'moss'].includes(k); m.receiveShadow = true; m.frustumCulled = false; W.add(m); }
   const ring = new T.Mesh(new T.TorusGeometry(2, .32, 8, 24), mat('#cfc4ac')); ring.position.set(0, 2.1, HOME.z - 2); W.add(ring);
   const veil2 = new T.Mesh(new T.CircleGeometry(1.8, 7), mat('#8ff0dc', { emissive: '#2f8f80', side: T.DoubleSide })); veil2.position.copy(ring.position); W.add(veil2); W.userData.veil = veil2;
@@ -67,9 +65,9 @@ raid = function () {
   hero.o.position.set(OX, 0, PZ + 3); hero.o.rotation.y = 0; hero.busy = 1.4; hero.play('Jump_Land', true);
   gate.position.set(OX, 1.6, PZ + 3); gate.visible = true; look.copy(hero.o.position); cam.position.set(OX, 16, PZ + 17);
   foes.forEach((f, i) => { const kind = Object.keys(FOES)[i % 4]; f.stats = { ...FOES[kind], kind }; f.home = spot(i % 4); f.o.scale.setScalar(f.stats.scale); f.mats.forEach(m => m.color.set(f.stats.tint));
-    if (!f.mark) { f.mark = new T.Mesh(ringGeo, new T.MeshBasicMaterial({ color: '#ff3b1f', transparent: true, opacity: .45, depthWrite: false })); scene.add(f.mark); } f.mark.visible = false; revive(f); });
+    if (!f.mark) { f.mark = new T.Mesh(ringGeo, new T.MeshBasicMaterial({ color: '#ff3b1f', transparent: true, opacity: .45, depthWrite: false })); scene.add(f.mark); } f.mark.visible = false; revive(f); f.o.visible = false; });
   drops.forEach(d => scene.remove(d)); drops = []; cases.forEach(c => scene.remove(c, c.open));
-  cases = Array.from({ length: 10 }, (_, i) => { const b = i % 4, at = spot(b), c = chest.clone(), o = chest.open.clone(); c.position.copy(at); o.position.copy(at); c.visible = true; o.visible = false; c.open = o; c.used = false; c.loot = 40 + b * 40; scene.add(c, o); return c; });
+  cases = Array.from({ length: 10 }, (_, i) => { const b = i % 4, at = spot(b), c = makeChest(), o = c.open; c.position.copy(at); o.position.copy(at); c.visible = true; o.visible = false; c.used = false; c.loot = 40 + b * 40; scene.add(c, o); return c; });
 };
 $('hit').onpointerdown = e => {
   e.stopPropagation(); if (mode !== 'raid' || stop || hero.busy > 0) return;
@@ -77,20 +75,14 @@ $('hit').onpointerdown = e => {
   const id = run, dist = f => f.o.position.distanceTo(hero.o.position);
   setTimeout(() => {
     if (id !== run || stop) return;
-    let near = foes.filter(f => f.hp > 0 && dist(f) < H.range).sort((a, b) => dist(a) - dist(b));
-    if (H.file === 'Mage') near = near.slice(0, 1);
-    for (const f of near) {
-      f.hp = Math.max(0, f.hp - H.dmg); if (H.file === 'Mage') bolt(hero.o.position, f.o.position);
-      if (f.hp) { if (f.stats.stagger) { f.busy = .5; f.wind = 0; f.mark.visible = false; f.play('Hit_A', true); } continue; }
-      f.play('Death_C_Skeletons', true); f.dead = 30; f.mark.visible = false;
-      const d = new T.Mesh(dropGeo, dropMat); d.position.copy(f.o.position).setY(.6); d.loot = f.stats.loot; scene.add(d); drops.push(d);
-    }
+    const f = foes.filter(f => f.o.visible && f.hp && dist(f) < H.range).sort((a, b) => dist(a) - dist(b))[0];
+    if (f && H.file === 'Mage') bolt(hero.o.position, f.o.position);
   }, 230);
 };
 function tick(dt, p, t) {
   born -= dt; calm += dt; gate.visible = born > 0; gate.rotation.z += dt * 6; hero.o.scale.setScalar(T.MathUtils.clamp((1.4 - born) * 1.6, .01, 1));
   const zone = biome(p.x - OX, p.z); air(zone); $('wave').textContent = BIOMES[zone][0]; W.userData.veil.rotation.z = t; drawMini(p);
-  if (stop) { foes.forEach(f => f.mix.update(dt)); return; }
+  if (stop) return;
   const l = Math.hypot(move.x, move.y), swing = hero.busy > 0;
   if (born <= 0) {
     if (l > .15) {
@@ -100,22 +92,6 @@ function tick(dt, p, t) {
     } else if (!swing) hero.play('Idle');
   }
   if (calm > 6 && hp < H.hp) { hp = Math.min(H.hp, hp + H.hp * .03 * dt); hud(); }
-  for (const f of foes) {
-    const d = f.o.position.distanceTo(p); f.o.visible = d < 34; if (f.dead > 0) { f.dead -= dt; if (f.dead <= 0) revive(f); }
-    if (!f.o.visible) { f.mark.visible = false; continue; }
-    f.mix.update(dt); f.busy -= dt; if (!f.hp) continue;
-    const reach = 1.3 + .5 * f.stats.scale;
-    if (f.wind > 0) {
-      f.wind -= dt; f.mark.scale.setScalar(reach * (1 - Math.max(0, f.wind) / .8 * .7));
-      if (f.wind <= 0) { f.mark.visible = false; f.busy = 1; if (d < reach) { hp -= f.stats.dmg; calm = 0; hud(); if (hp <= 0) { hero.play('Death_A', true); end('Вы погибли. Добыча за вылазку потеряна'); return; } } }
-    } else if (f.busy <= 0) {
-      const chase = d < 11 && Math.hypot(p.x - PX, p.z - PZ) > 8, to = chase ? p : f.home;
-      if (chase && d < reach - .3) { face(f, p); f.wind = .8; f.mark.position.copy(f.o.position).setY(.1); f.mark.visible = true; f.play('Unarmed_Melee_Attack_Punch_A', true); }
-      else if (f.o.position.distanceTo(to) > 1) { face(f, to); f.o.position.add(to.clone().sub(f.o.position).normalize().multiplyScalar(f.stats.speed * dt)); f.play(f.stats.speed > 3.5 ? 'Running_A' : 'Walking_D_Skeletons'); }
-      else f.play('Idle');
-    }
-  }
-  drops = drops.filter(d => { d.rotation.y += dt * 3; if (d.position.distanceTo(p) > 1.6) return true; bag += d.loot; hud(); scene.remove(d); return false; });
   for (const c of cases) if (!c.used && p.distanceTo(c.position) < 1.8) { c.used = true; c.visible = false; c.open.visible = true; bag += c.loot; hud(); }
   const home = Math.hypot(p.x - PX, p.z - PZ);
   if (home > 5) armed = true; else if (home < 1.8 && armed) end(`Вы вернулись с добычей ◆ ${bag}`, true);
