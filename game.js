@@ -94,16 +94,10 @@ function picker(i) {
 }
 function camp(panel) {
   if (mode !== 'camp') { show('camp'); choose(pick); }
-  const info = { profile: `<h2>${H.name}</h2>Вылазок: ${save.raids}<br>Вернулся с добычей: ${save.won}<br>Лучшая волна: ${save.best}`, bag: `<h2>Инвентарь</h2>Осколки ◆ ${save.bank}`, soon: '<h2>Скоро</h2>Это появится в следующих обновлениях.' };
+  const info = { profile: `<h2>${H.name}</h2>Вылазок: ${save.raids}<br>Вернулся с добычей: ${save.won}<br>Добыча в лагере: ◆ ${save.bank}`, bag: `<h2>Инвентарь</h2>Осколки ◆ ${save.bank}`, soon: '<h2>Скоро</h2>Это появится в следующих обновлениях.' };
   ui(`<div class="card top"><b>Лагерь</b> · ◆ ${save.bank}</div>${panel ? `<div class="card mid">${info[panel]}<br><button data-a="close">Закрыть</button></div>` : ''}<div class="bottom"><button class="big" data-a="raid">В вылазку</button><div class="row">${[['soon', 'Кузница'], ['bag', 'Инвентарь'], ['profile', 'Профиль'], ['soon', 'Рейтинг'], ['heroes', 'Герой']].map(([a, t]) => `<button data-a="${a}">${t}</button>`).join('')}</div></div>`);
 }
-function raid() {
-  show('raid'); ui(''); bag = 0; hp = H.hp; stop = 0; born = 1.4; wave = 0; rest = 2.5; run++; portal(false); save.raids++; store(); hud();
-  chest.used = false; chest.visible = true; chest.open.visible = false;
-  foes.forEach(f => { f.hp = 0; f.o.visible = false; }); $('wave').textContent = 'Волна 1';
-  hero.o.position.set(0, 0, 6); hero.o.rotation.y = Math.PI; hero.o.scale.setScalar(.01); hero.busy = 1.4; hero.play('Jump_Land', true);
-  gate.position.set(0, 1.6, 6); gate.visible = true; look.set(0, 0, 6);
-}
+function raid() {} // в world.js
 $('ui').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
   tg?.HapticFeedback?.impactOccurred('light');
@@ -111,52 +105,10 @@ $('ui').onclick = e => {
   else if (a === 'take') { save.hero = pick; store(); camp(); }
   else if (a === 'raid') raid(); else camp(a === 'close' ? null : a);
 };
-$('hit').onpointerdown = e => {
-  e.stopPropagation(); if (mode !== 'raid' || stop || hero.busy > 0) return;
-  hero.busy = H.cd; hero.play(H.anim, true); tg?.HapticFeedback?.impactOccurred('medium');
-  const id = run;
-  setTimeout(() => {
-    if (id !== run || stop) return;
-    let near = foes.filter(f => f.hp > 0 && !f.spawning && f.o.position.distanceTo(hero.o.position) < H.range).sort((a, b) => a.o.position.distanceTo(hero.o.position) - b.o.position.distanceTo(hero.o.position));
-    if (H.file === 'Mage') near = near.slice(0, 1);
-    for (const f of near) {
-      face(hero, f.o.position); f.hp = Math.max(0, f.hp - H.dmg); if (!f.hp) f.play('Death_C_Skeletons', true);
-      else if (f.stats.stagger) { f.busy = Math.max(f.busy, .5); f.play('Hit_A', true); }
-      if (H.file === 'Mage') bolt(hero.o.position, f.o.position);
-      if (!f.hp) { bag += f.stats.loot; hud(); }
-    }
-    if (wave && rest <= 0 && foes.every(f => !f.hp)) cleared();
-  }, 230);
-};
 const boltGeo = new T.CylinderGeometry(.1, .1, 1, 6), boltMat = new T.MeshBasicMaterial({ color: '#9fe8ff' });
 function bolt(a, b) {
   const l = new T.Mesh(boltGeo, boltMat);
   l.position.copy(a).lerp(b, .5).setY(1.4); l.lookAt(b.x, 1.4, b.z); l.rotateX(Math.PI / 2); l.scale.y = a.distanceTo(b); scene.add(l); setTimeout(() => scene.remove(l), 130);
-}
-// ---------- волны ----------
-function portal(open) {
-  veil.material.color.set(open ? '#8ff0dc' : '#6d6a66'); veil.material.emissive.set(open ? '#2f8f80' : '#000000');
-  // чтобы не уйти случайно, из открывшегося портала надо сначала выйти
-  armed = false;
-}
-function spawnWave() {
-  wave++; portal(false); say(`Волна ${wave}`); $('wave').textContent = 'Волна ' + wave;
-  const id = run, n = wave; setTimeout(() => { if (id === run && n === wave && !stop && rest <= 0) say(''); }, 1800);
-  const turn = Math.random() * 6.28, list = waveSpec(wave).foes;
-  list.forEach((stats, i) => {
-    const f = foes[i];
-    // точка появления: по кругу поляны и не ближе 6 шагов от героя
-    let x, z, k = 0;
-    do { const a = turn + i / list.length * 6.28 + k * .7; x = Math.cos(a) * 5; z = -2 + Math.sin(a) * 10; }
-    while (Math.hypot(x - hero.o.position.x, z - hero.o.position.z) < 6 && ++k < 9);
-    f.o.position.set(x, 0, z); f.o.scale.setScalar(stats.scale); f.mats.forEach(m => m.color.set(stats.tint));
-    f.stats = stats; f.hp = stats.hp; f.busy = 1.6; f.spawning = true; f.o.visible = true;
-    f.mix.stopAllAction(); f.cur = null; face(f, hero.o.position); f.play('Spawn_Ground_Skeletons', true);
-  });
-}
-function cleared() {
-  const bonus = waveSpec(wave).bonus; bag += bonus; hp = Math.min(H.hp, hp + Math.round(H.hp * HEAL));
-  save.best = Math.max(save.best, wave); store(); rest = BREAK_TIME; portal(true); hud();
 }
 R.domElement.onpointerdown = e => { if (mode !== 'raid') return; start = { x: e.clientX, y: e.clientY, id: e.pointerId }; Object.assign($('joy').style, { display: 'block', left: e.clientX + 'px', top: e.clientY + 'px' }); };
 addEventListener('pointermove', e => {
@@ -178,48 +130,8 @@ R.setAnimationLoop(() => {
   if (mode !== 'load') {
     const p = hero.o.position; hero.busy -= dt; hero.mix.update(dt);
     fire.position.set(mode === 'raid' ? 3 : 2.2, .5, mode === 'raid' ? 5 : CAMP.z + .5); glow.position.set(fire.position.x, 1.2, fire.position.z);
-    if (mode === 'raid') {
-      born -= dt; gate.visible = born > 0; gate.rotation.z += dt * 6; hero.o.scale.setScalar(T.MathUtils.clamp((1.4 - born) * 1.6, .01, 1));
-      if (!stop && hero.busy <= 0) {
-        const l = Math.hypot(move.x, move.y);
-        if (l > .15) { p.x = T.MathUtils.clamp(p.x + move.x * H.speed * dt, -8, 8); p.z = T.MathUtils.clamp(p.z + move.y * H.speed * dt, -15, 13); hero.o.rotation.y = Math.atan2(move.x, move.y); hero.play('Running_A'); }
-        else hero.play('Idle');
-      }
-      if (!stop && rest > 0) {
-        rest -= dt;
-        if (rest <= 0) spawnWave();
-        else if (wave) say(`Волна отбита! Уходите в портал с ◆ ${bag} или ждите следующую: ${Math.ceil(rest)}`);
-      }
-      for (const f of foes) {
-        if (!f.o.visible) continue;
-        f.busy -= dt; f.mix.update(dt); if (stop || !f.hp || f.busy > 0) continue;
-        f.spawning = false;
-        const d = f.o.position.distanceTo(p), reach = 1.2 + .4 * f.stats.scale;
-        if (d > reach) {
-          face(f, p); f.o.position.add(p.clone().sub(f.o.position).normalize().multiplyScalar(f.stats.speed * dt));
-          // не слипаться в одну кучу
-          for (const q of foes) {
-            if (q === f || !q.hp) continue;
-            const away = f.o.position.clone().sub(q.o.position), gap = away.length();
-            if (gap > 0 && gap < 1.1) f.o.position.add(away.multiplyScalar((1.1 - gap) / gap * .5));
-          }
-          f.play(f.stats.kind === 'runner' ? 'Running_A' : 'Walking_D_Skeletons');
-        } else {
-          face(f, p); f.busy = 1.5; f.play('Unarmed_Melee_Attack_Punch_A', true); const id = run, n = wave;
-          setTimeout(() => { if (id === run && n === wave && !stop && f.hp && f.o.position.distanceTo(p) < reach + .6) { hp -= f.stats.dmg; hud(); if (hp <= 0) { hero.play('Death_A', true); end(`Вы пали на волне ${wave}. Добыча потеряна`); } } }, 400);
-        }
-      }
-      if (!stop && !chest.used && p.distanceTo(chest.position) < 1.8) {
-        if (!(wave > 1 || (wave === 1 && rest > 0))) { if (rest <= 0) say('Ящик заперт: сначала отбейте волну'); }
-        else { chest.used = true; chest.visible = false; chest.open.visible = true; bag += CHEST_LOOT; hud(); }
-      } else if ($('msg').textContent.startsWith('Ящик заперт')) say('');
-      if (!stop && rest > 0 && wave) {
-        const atPortal = Math.hypot(p.x - PORTAL.x, p.z - PORTAL.z) < 1.6;
-        if (!atPortal) armed = true;
-        else if (armed) end(`Вы вернулись с добычей ◆ ${bag}`, true);
-      }
-      look.lerp(p, .1); eye.set(look.x, 16, look.z + 14);
-    } else {
+    if (mode === 'raid') tick(dt, p, t); else {
+      W.visible = false; air(0); foes.forEach(f => { f.o.visible = false; if (f.mark) f.mark.visible = false; }); drops.forEach(d => d.visible = false); cases.forEach(c => c.visible = c.open.visible = false);
       if (hero.busy <= 0) { if (mode === 'pick' && !hero.cur.isRunning()) hero.play('Idle'); }
       const far = mode === 'title';
       look.set(CAMP.x, far ? 3.5 : 1.3, CAMP.z - (far ? 4 : 0));
