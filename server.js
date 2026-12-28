@@ -13,10 +13,12 @@ const FOES = new Function(fs.readFileSync(path.join(__dirname, 'waves.js'), 'utf
 function biome(x, z) { const w = Math.sin(z * .13) * 5 + Math.sin(x * .09) * 4; return z + w < -34 ? 3 : z + w > 34 ? 0 : x + w < -12 ? 1 : x + w > 12 ? 2 : 0; }
 function addDrop(x, z, loot) { const id = ++ids; drops.set(id, { id, x, z, loot }); setTimeout(() => drops.delete(id), 120000); }
 const anim = (f, a) => { f.a = a; f.n++; };
-const revive = f => { Object.assign(f, { x: f.hx, z: f.hz, hp: f.s.hp, busy: 1, wind: 0, dead: 0 }); anim(f, 'Idle'); };
+const revive = f => { Object.assign(f, { x: f.hx, z: f.hz, hide: f.kind > 1, hp: f.s.hp, busy: 1, wind: 0, dead: 0 }); anim(f, 'Idle'); };
+const CAVES = [[-50, -55], [-18, -66], [20, -52], [52, -62]];
 const mobs = Array.from({ length: 16 }, (_, i) => {
   let x, z; do { x = Math.random() * 140 - 70; z = Math.random() * 140 - 70; } while (biome(x, z) !== i % 4 || Math.hypot(x, z - 62) < 20);
-  const f = { s: Object.values(FOES)[i % 4], hx: x + 500, hz: z, r: 0, n: 0 }; revive(f); return f;
+  if (i % 4 === 3) [x, z] = [CAVES[i >> 2][0], CAVES[i >> 2][1] - .5];
+  const f = { s: Object.values(FOES)[i % 4], kind: i % 4, hx: x + 500, hz: z, r: 0, n: 0 }; revive(f); return f;
 });
 function mobTick(dt) {
   for (const f of mobs) {
@@ -25,9 +27,11 @@ function mobTick(dt) {
     const live = [...players.values()].filter(p => p.in && !safe(p)).sort((a, b) => dist(a) - dist(b));
     if (f.wind > 0) { f.wind -= dt; if (f.wind <= 0) { f.busy = 1; live.filter(p => dist(p) < reach).forEach(p => send(p.ws, { t: 'hurt', d: f.s.dmg, mob: true })); } continue; }
     if (f.busy > 0) continue;
+    if (f.hide) { if (live[0] && dist(live[0]) < (f.kind === 3 ? 10 : 6)) { f.hide = false; f.busy = f.kind === 2 ? 1.4 : .2; anim(f, f.kind === 2 ? 'Spawn_Ground_Skeletons' : 'Walking_D_Skeletons'); } continue; }
     const prey = live[0] && dist(live[0]) < 11 ? live[0] : null, tx = prey ? prey.x : f.hx, tz = prey ? prey.z : f.hz, d = Math.hypot(tx - f.x, tz - f.z);
     if (d > .01) f.r = Math.atan2(tx - f.x, tz - f.z);
     if (prey && d < reach - .3) { f.wind = .8; anim(f, 'Unarmed_Melee_Attack_Punch_A'); continue; }
+    if (!prey && d <= 1 && f.kind > 1) { f.hide = true; f.x = f.hx; f.z = f.hz; continue; }
     const move = d > 1 ? (f.s.speed > 3.5 ? 'Running_A' : 'Walking_D_Skeletons') : 'Idle';
     if (f.a !== move) anim(f, move);
     if (d > 1) { f.x += (tx - f.x) / d * f.s.speed * dt; f.z += (tz - f.z) / d * f.s.speed * dt; }
@@ -46,7 +50,7 @@ new WebSocketServer({ server, maxPayload: 1024 }).on('connection', ws => {
       const s = PVP[me.h], now = Date.now(); if (now - me.last < s.cd - 60) return; me.last = now;
       const dist = p => Math.hypot(p.x - me.x, p.z - me.z);
       let near = [...players.values()].filter(p => p !== me && p.in && !safe(me) && !safe(p) && dist(p) < s.range).sort((a, b) => dist(a) - dist(b));
-      let hit = mobs.filter(f => f.hp > 0 && dist(f) < s.range).sort((a, b) => dist(a) - dist(b));
+      let hit = mobs.filter(f => f.hp > 0 && !f.hide && dist(f) < s.range).sort((a, b) => dist(a) - dist(b));
       if (me.h === 2) { if (near[0] && (!hit[0] || dist(near[0]) < dist(hit[0]))) hit = []; else near = []; near = near.slice(0, 1); hit = hit.slice(0, 1); }
       for (const f of hit) {
         f.hp -= me.h < 2 ? 1 : 2;
@@ -62,6 +66,6 @@ new WebSocketServer({ server, maxPayload: 1024 }).on('connection', ws => {
 setInterval(() => {
   mobTick(.1);
   const all = [...players.values()].filter(p => p.in);
-  for (const p of all) send(p.ws, { t: 'state', players: all.filter(q => q !== p).map(({ id, x, z, r, h, a }) => ({ id, x, z, r, h, a })), drops: [...drops.values()], mobs: mobs.map(f => [f.x, f.z, f.r, f.hp, f.a, f.n, f.wind]) });
+  for (const p of all) send(p.ws, { t: 'state', players: all.filter(q => q !== p).map(({ id, x, z, r, h, a }) => ({ id, x, z, r, h, a })), drops: [...drops.values()], mobs: mobs.map(f => [f.x, f.z, f.r, f.hp, f.a, f.n, f.wind, f.hide]) });
 }, 100);
 server.listen(process.env.PORT || 3000, () => console.log('Emberfall запущен'));

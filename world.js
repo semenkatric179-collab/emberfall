@@ -86,7 +86,7 @@ function tick(dt, p, t) {
   const l = Math.hypot(move.x, move.y), swing = hero.busy > 0;
   if (born <= 0) {
     if (l > .15) {
-      const v = H.speed * (swing ? .75 : 1) * dt; p.x = T.MathUtils.clamp(p.x + move.x * v, OX - LIM, OX + LIM); p.z = T.MathUtils.clamp(p.z + move.y * v, -LIM, LIM);
+      const v = H.speed * (swing ? .75 : 1) * (inBog(p) ? .6 : 1) * dt; p.x = T.MathUtils.clamp(p.x + move.x * v, OX - LIM, OX + LIM); p.z = T.MathUtils.clamp(p.z + move.y * v, -LIM, LIM);
       for (const [x, z, r] of solids) { const dx = p.x - OX - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d < r + .4 && d > 0) { p.x += dx / d * (r + .4 - d); p.z += dz / d * (r + .4 - d); } }
       if (!swing) { hero.o.rotation.y = Math.atan2(move.x, move.y); hero.play('Running_A'); }
     } else if (!swing) hero.play('Idle');

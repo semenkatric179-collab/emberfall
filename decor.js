@@ -36,3 +36,21 @@ function makeChest() {
   part(c, new T.CylinderGeometry(.5, .9, 5, 16, 1, true), new T.MeshBasicMaterial({ color: '#ffd86b', transparent: true, opacity: .18, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }), 0, 2.5, 0).castShadow = false;
   o.visible = false; c.open = o; return c;
 }
+// болото, всплески и пещеры
+const CAVES = [[-50, -55], [-18, -66], [20, -52], [52, -62]];
+const inBog = p => biome(p.x - OX, p.z) === 2 && Math.abs(p.z - 8 - Math.sin((p.x - OX) / 7)) > 2.2;
+const splashes = [], splashGeo = new T.RingGeometry(.7, 1, 24).rotateX(-Math.PI / 2);
+function splash(x, z, size = 1) {
+  const m = new T.Mesh(splashGeo, new T.MeshBasicMaterial({ color: '#c9e0a0', transparent: true, depthWrite: false })); m.position.set(x, .12, z); scene.add(m); splashes.push({ m, size, age: 0 });
+}
+function splashTick(dt) {
+  for (let i = splashes.length - 1; i >= 0; i--) { const s = splashes[i]; s.age += dt; s.m.scale.setScalar(s.size * (.4 + s.age * 1.6)); s.m.material.opacity = .8 - s.age; if (s.age > .8) { scene.remove(s.m); s.m.material.dispose(); splashes.splice(i, 1); } }
+}
+for (const [x, z] of CAVES) {
+  const stone = paint('#5d5468'), put3 = (geo, m, dx, y, dz, sx, sy, sz) => { const o = new T.Mesh(geo, m); o.position.set(x + dx, y, z + dz); o.scale.set(sx, sy, sz); o.castShadow = true; W.add(o); };
+  const rock = new T.DodecahedronGeometry(1);
+  put3(rock, stone, -2.6, 1.6, 0, 1.7, 2.6, 1.8); put3(rock, stone, 2.6, 1.6, 0, 1.7, 2.4, 1.8); put3(rock, stone, 0, 4, -.3, 3.4, 1.5, 2); put3(rock, stone, 0, 2, -2.4, 3.2, 2.8, 1.4);
+  put3(new T.CircleGeometry(1, 20), new T.MeshBasicMaterial({ color: '#0d0812' }), 0, 1.2, -.9, 1.8, 2.3, 1);
+  for (const dx of [-.5, .5]) put3(new T.SphereGeometry(.09), new T.MeshBasicMaterial({ color: '#ff5cf0' }), dx, 1.7, -.75, 1, 1, 1);
+  solids.push([x - 2.6, z, 1.7], [x + 2.6, z, 1.7], [x, z - 2.4, 2.6]);
+}
